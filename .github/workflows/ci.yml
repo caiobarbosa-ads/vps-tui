@@ -156,6 +156,26 @@ jobs:
           (sleep 3; printf q; sleep 10) | timeout 60 \
             script -qec "stty cols 120 rows 40; ./target/debug/vps-tui --demo --lang en" out.txt
           grep -q "online" out.txt
+      - name: Invalid input fails with a clear message, never a crash
+        run: |
+          fails() { # expected exit code, expected text, arguments...
+            want=$1 text=$2; shift 2
+            set +e; ./target/debug/vps-tui --lang en "$@" > out.txt 2>&1; code=$?; set -e
+            cat out.txt
+            test "$code" = "$want" && grep -q "$text" out.txt && ! grep -q panicked out.txt
+          }
+          fails 1 "could not read" --check -c missing.toml
+          printf '[[hosts]]\nname = "x"\nhost =\n' > bad.toml
+          fails 1 "TOML parse error" --check -c bad.toml
+          printf '[[hosts]]\nname = "x"\nhost = "h"\nuser = "u"\nport = 70000\n' > bad.toml
+          fails 1 "TOML parse error" --check -c bad.toml
+          printf 'hosts = []\n' > bad.toml
+          fails 1 "no \[\[hosts\]\]" --check -c bad.toml
+          printf '[[hosts]]\nname = "x"\nhost = "h"\nuser = "u"\nkey_path = "/nope"\n' > bad.toml
+          fails 1 "could not read the key /nope" --check -c bad.toml
+          printf '[[hosts]]\nname = "x"\nhost = "no-such-host.invalid"\nuser = "u"\nkey_path = "%s"\n' "$RUNNER_TEMP/key" > bad.toml
+          fails 1 "✖ x" --check -c bad.toml
+          fails 2 "invalid value 'fr'" --check --lang fr
       - name: Containers and live logs through docker on the server
         run: |
           # The runner itself as the server: its user can run docker without sudo.
