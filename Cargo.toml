@@ -1,6 +1,6 @@
 [package]
 name = "vps-tui"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Terminal dashboard for Linux servers, Docker containers and live logs over SSH, with nothing installed on the servers"
 license = "MIT"
