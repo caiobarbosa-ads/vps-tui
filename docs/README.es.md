@@ -1,6 +1,6 @@
 # vps-tui
 
-[![CI](https://github.com/caiobarbosa-ads/vps-tui/actions/workflows/ci.yml/badge.svg)](https://github.com/caiobarbosa-ads/vps-tui/actions/workflows/ci.yml)
+[![CI](https://github.com/caiobarbosa-ads/vps-tui/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/caiobarbosa-ads/vps-tui/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/vps-tui.svg)](https://crates.io/crates/vps-tui)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](../LICENSE)
 
