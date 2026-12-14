@@ -217,6 +217,19 @@ jobs:
             timeout 90 script -qec "stty cols 120 rows 40; ./target/debug/vps-tui --lang en -c runner.toml" out.txt
           echo "docker logs running: $(cat count.txt)"
           test "$(cat count.txt)" = 1
+      - name: A server that vanishes mid-session goes offline, then reconnects
+        run: |
+          # Drop the packets (the server vanishes without closing TCP), then let them through.
+          ports() { ss -Htn state established '( dport = :2223 )' | awk '{print $3}' | sort; }
+          (sleep 8; ports > before.txt
+           sudo iptables -I INPUT -p tcp --dport 2223 -j DROP; sleep 35
+           sudo iptables -D INPUT -p tcp --dport 2223 -j DROP; sleep 45
+           ports > after.txt; printf q; sleep 5) |
+            timeout 120 script -qec "stty cols 120 rows 40; ./target/debug/vps-tui --lang en -c runner.toml" out.txt
+          echo "before: $(cat before.txt)"; echo "after: $(cat after.txt)"
+          grep -q "offline:" out.txt
+          # a connection from a new client port: it really reconnected
+          test -s after.txt && test -n "$(comm -13 before.txt after.txt)"
 
   # Secrets in the whole git history and known vulnerabilities in the dependencies.
   security:
