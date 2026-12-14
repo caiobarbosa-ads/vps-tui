@@ -148,7 +148,7 @@ mod tests {
         );
         let s = parse_snapshot(&out, None);
         assert_eq!(s.metrics.load, [0.52, 0.41, 0.30]);
-        assert_eq!(s.metrics.cpu_pct, None, "primeira leitura não tem CPU");
+        assert_eq!(s.metrics.cpu_pct, None, "the first reading has no CPU");
         assert_eq!(
             s.cpu,
             Some(CpuTimes {
