@@ -1,0 +1,58 @@
+name: Install
+
+# Runs the README's install instructions as a user would, against what is
+# really published: the latest GitHub release and crates.io.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  schedule:
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # "Prebuilt binary": download it from the latest release, check its sha256, run it.
+  binary:
+    name: Release binary · ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-latest, target: x86_64-unknown-linux-musl, ext: tar.gz }
+          - { name: Windows, os: windows-latest, target: x86_64-pc-windows-msvc, ext: zip }
+          - { name: macOS, os: macos-latest, target: aarch64-apple-darwin, ext: tar.gz }
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download the latest release for this system
+        run: gh release download -R "$GITHUB_REPOSITORY" -p "vps-tui-*-${{ matrix.target }}.*"
+      - name: The download matches its sha256
+        run: |
+          f=$(ls vps-tui-*-${{ matrix.target }}.${{ matrix.ext }})
+          want=$(cut -d' ' -f1 vps-tui-*-${{ matrix.target }}.sha256)
+          got=$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | cut -d' ' -f1)
+          echo "want $want"; echo "got  $got"; test "$want" = "$got"
+      - name: Extract it and run vps-tui --version
+        run: |
+          f=$(ls vps-tui-*-${{ matrix.target }}.${{ matrix.ext }})
+          if [ "${{ matrix.ext }}" = zip ]; then unzip -q "$f"; else tar xzf "$f"; fi
+          version=$(echo "$f" | sed -E 's/^vps-tui-v([0-9.]+)-.*/\1/')
+          ./vps-tui --version | tee out.txt
+          grep -qx "vps-tui $version" out.txt
+
+  # "With Cargo": the exact command from the README, from crates.io.
+  cargo:
+    name: cargo install vps-tui · Linux
+    runs-on: ubuntu-latest
+    steps:
+      - name: cargo install vps-tui
+        run: cargo install vps-tui
+      - name: The installed vps-tui runs
+        run: vps-tui --version
