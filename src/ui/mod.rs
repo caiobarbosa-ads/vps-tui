@@ -238,4 +238,49 @@ mod tests {
             }
         }
     }
+
+    /// Container names, statuses and log lines come from the server: no
+    /// control character (ESC, BEL, CR...) may reach the terminal, or a
+    /// container could send commands to the user's terminal.
+    #[test]
+    fn server_text_cannot_inject_terminal_control_codes() {
+        let evil = "a\x1b]0;pwned\x07b\x1b[2Jc\rd\x08e\x1bPq\x1b\\f\u{9b}g";
+        let mut s = AppState::new(&crate::demo::config());
+        s.apply(AppEvent::Status {
+            host: 0,
+            status: HostStatus::Connected,
+        });
+        s.apply(AppEvent::Snapshot {
+            host: 0,
+            metrics: Metrics::default(),
+            containers: Some(vec![Container {
+                name: evil.into(),
+                image: evil.into(),
+                state: "running".into(),
+                status: evil.into(),
+            }]),
+        });
+        s.on_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        s.on_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        let stream = s.logs.as_ref().unwrap().stream;
+        s.apply(AppEvent::Log {
+            stream,
+            line: evil.into(),
+        });
+        let mut term = Terminal::new(TestBackend::new(200, 40)).unwrap();
+        term.draw(|f| super::draw(f, &s)).unwrap();
+        let buffer = term.backend().buffer();
+        let screen: String = buffer.content().iter().map(|c| c.symbol()).collect();
+        assert!(screen.contains("Logs · a"), "the log title was drawn");
+        let control: Vec<&str> = buffer
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .filter(|s| s.chars().any(char::is_control))
+            .collect();
+        assert!(
+            control.is_empty(),
+            "control codes reached the terminal: {control:?}"
+        );
+    }
 }
