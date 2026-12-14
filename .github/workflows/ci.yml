@@ -60,15 +60,12 @@ jobs:
           docker run -d --name sshd -p 2222:2222 \
             -e PUBLIC_KEY="$(cat "$RUNNER_TEMP/key.pub")" -e USER_NAME=tester \
             lscr.io/linuxserver/openssh-server:latest
-          for i in $(seq 30); do ssh-keyscan -p 2222 127.0.0.1 2>/dev/null | grep -q . && break; sleep 1; done
-          # OpenSSH 9.8+ blocks an address after connections that never log in,
-          # which the refusal tests below make on purpose.
-          # first line: sshd keeps the first value it reads
-          docker exec sshd sed -i '1i PerSourcePenalties no' /config/sshd/sshd_config
-          docker restart sshd > /dev/null
-          for i in $(seq 30); do ssh-keyscan -p 2222 127.0.0.1 2>/dev/null | grep -q . && break; sleep 1; done
-          penalties=$(docker exec sshd sshd -T -f /config/sshd/sshd_config | grep -i '^persourcepenalties')
-          echo "$penalties"; test "$penalties" = "persourcepenalties no"
+          # One scan, saved: OpenSSH 9.8+ blocks an address that opens too many
+          # connections without logging in (PerSourcePenalties).
+          for i in $(seq 30); do
+            ssh-keyscan -p 2222 127.0.0.1 > "$RUNNER_TEMP/server_keys" 2>/dev/null || true
+            grep -q . "$RUNNER_TEMP/server_keys" && break; sleep 1
+          done
           cat > "$RUNNER_TEMP/hosts.toml" <<TOML
           [[hosts]]
           name = "e2e"
@@ -85,14 +82,15 @@ jobs:
           grep -q "known_hosts" out.txt
       - name: Known server connects and reads metrics, with exit code 0
         run: |
-          ssh-keyscan -p 2222 127.0.0.1 > ~/.ssh/known_hosts 2>/dev/null
+          cp "$RUNNER_TEMP/server_keys" ~/.ssh/known_hosts
           ./target/debug/vps-tui --check --lang en -c "$RUNNER_TEMP/hosts.toml" | tee out.txt
           grep -qE "✔ e2e +CPU [0-9]+%  Mem [0-9]+%  Disk [0-9]+%" out.txt
           # this sshd container has no docker: the report says so instead of failing
           grep -q "Docker unavailable" out.txt
       - name: Hashed known_hosts (the Debian and Ubuntu default) is accepted
         run: |
-          ssh-keyscan -H -p 2222 127.0.0.1 > ~/.ssh/known_hosts 2>/dev/null
+          cp "$RUNNER_TEMP/server_keys" ~/.ssh/known_hosts && ssh-keygen -H -f ~/.ssh/known_hosts
+          ! grep -q 127.0.0.1 ~/.ssh/known_hosts
           ./target/debug/vps-tui --check --lang en -c "$RUNNER_TEMP/hosts.toml" | tee out.txt
           grep -q "✔ e2e" out.txt
       - name: A server that is down does not stop the others
@@ -110,7 +108,7 @@ jobs:
           set +e; ./target/debug/vps-tui --check --lang en -c "$RUNNER_TEMP/hosts.toml" > out.txt; code=$?; set -e
           cat out.txt; test "$code" = 1
           grep -q "KEY CHANGED" out.txt
-          ssh-keyscan -p 2222 127.0.0.1 > ~/.ssh/known_hosts 2>/dev/null
+          cp "$RUNNER_TEMP/server_keys" ~/.ssh/known_hosts
       - name: Language comes from --lang, then hosts.toml, then the system
         run: |
           LANG=pt_BR.UTF-8 ./target/debug/vps-tui --check -c "$RUNNER_TEMP/hosts.toml" | tee out.txt
