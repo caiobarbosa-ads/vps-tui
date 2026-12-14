@@ -63,10 +63,12 @@ jobs:
           for i in $(seq 30); do ssh-keyscan -p 2222 127.0.0.1 2>/dev/null | grep -q . && break; sleep 1; done
           # OpenSSH 9.8+ blocks an address after connections that never log in,
           # which the refusal tests below make on purpose.
-          docker exec sshd sh -c 'echo "PerSourcePenalties no" >> /config/sshd/sshd_config'
+          # first line: sshd keeps the first value it reads
+          docker exec sshd sed -i '1i PerSourcePenalties no' /config/sshd/sshd_config
           docker restart sshd > /dev/null
           for i in $(seq 30); do ssh-keyscan -p 2222 127.0.0.1 2>/dev/null | grep -q . && break; sleep 1; done
-          docker exec sshd sshd -T -f /config/sshd/sshd_config | grep -x "persourcepenalties no"
+          penalties=$(docker exec sshd sshd -T -f /config/sshd/sshd_config | grep -i '^persourcepenalties')
+          echo "$penalties"; test "$penalties" = "persourcepenalties no"
           cat > "$RUNNER_TEMP/hosts.toml" <<TOML
           [[hosts]]
           name = "e2e"
