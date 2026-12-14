@@ -69,23 +69,102 @@ jobs:
           user = "tester"
           key_path = "$RUNNER_TEMP/key"
           TOML
-      - name: Unknown server key is refused
+      - name: Unknown server key is refused, with exit code 1
         run: |
           mkdir -p ~/.ssh && : > ~/.ssh/known_hosts
-          if ./target/debug/vps-tui --check --lang en -c "$RUNNER_TEMP/hosts.toml" | tee out.txt; then exit 1; fi
+          set +e; ./target/debug/vps-tui --check --lang en -c "$RUNNER_TEMP/hosts.toml" > out.txt; code=$?; set -e
+          cat out.txt; test "$code" = 1
           grep -q "known_hosts" out.txt
-      - name: Known server connects and reads metrics
+      - name: Known server connects and reads metrics, with exit code 0
         run: |
           ssh-keyscan -p 2222 127.0.0.1 > ~/.ssh/known_hosts 2>/dev/null
           ./target/debug/vps-tui --check --lang en -c "$RUNNER_TEMP/hosts.toml" | tee out.txt
-          grep -qE "✔ e2e +CPU [0-9]+%" out.txt
+          grep -qE "✔ e2e +CPU [0-9]+%  Mem [0-9]+%  Disk [0-9]+%" out.txt
+          # this sshd container has no docker: the report says so instead of failing
+          grep -q "Docker unavailable" out.txt
+      - name: Hashed known_hosts (the Debian and Ubuntu default) is accepted
+        run: |
+          ssh-keyscan -H -p 2222 127.0.0.1 > ~/.ssh/known_hosts 2>/dev/null
+          ./target/debug/vps-tui --check --lang en -c "$RUNNER_TEMP/hosts.toml" | tee out.txt
+          grep -q "✔ e2e" out.txt
+      - name: A server that is down does not stop the others
+        run: |
+          cp "$RUNNER_TEMP/hosts.toml" two.toml
+          printf '\n[[hosts]]\nname = "down"\nhost = "127.0.0.1"\nport = 1\nuser = "tester"\n' >> two.toml
+          set +e; ./target/debug/vps-tui --check --lang en -c two.toml > out.txt; code=$?; set -e
+          cat out.txt; test "$code" = 1
+          grep -q "✔ e2e" out.txt && grep -q "✖ down" out.txt
       - name: Changed server key is refused
         run: |
           # Same address, valid key of another machine: what a MITM looks like.
           ssh-keygen -t ed25519 -N '' -f "$RUNNER_TEMP/other" -q
           echo "[127.0.0.1]:2222 $(cut -d' ' -f1,2 "$RUNNER_TEMP/other.pub")" > ~/.ssh/known_hosts
-          if ./target/debug/vps-tui --check --lang en -c "$RUNNER_TEMP/hosts.toml" | tee out.txt; then exit 1; fi
+          set +e; ./target/debug/vps-tui --check --lang en -c "$RUNNER_TEMP/hosts.toml" > out.txt; code=$?; set -e
+          cat out.txt; test "$code" = 1
           grep -q "KEY CHANGED" out.txt
+          ssh-keyscan -p 2222 127.0.0.1 > ~/.ssh/known_hosts 2>/dev/null
+      - name: Language comes from --lang, then hosts.toml, then the system
+        run: |
+          LANG=pt_BR.UTF-8 ./target/debug/vps-tui --check -c "$RUNNER_TEMP/hosts.toml" | tee out.txt
+          grep -q "Docker indisponível" out.txt
+          { echo 'language = "es"'; cat "$RUNNER_TEMP/hosts.toml"; } > es.toml
+          LANG=pt_BR.UTF-8 ./target/debug/vps-tui --check -c es.toml | tee out.txt
+          grep -q "Docker no disponible" out.txt
+          LANG=pt_BR.UTF-8 ./target/debug/vps-tui --check --lang en -c es.toml | tee out.txt
+          grep -q "Docker unavailable" out.txt
+      - name: ssh-agent key, with host, port and user from ~/.ssh/config
+        run: |
+          eval "$(ssh-agent -s)" && ssh-add "$RUNNER_TEMP/key"
+          echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" >> "$GITHUB_ENV"
+          printf 'Host e2e-alias\n  HostName 127.0.0.1\n  Port 2222\n  User tester\n' > ~/.ssh/config
+          printf '[[hosts]]\nname = "alias"\nhost = "e2e-alias"\n' > alias.toml
+          ./target/debug/vps-tui --check --lang en -c alias.toml | tee out.txt
+          grep -q "✔ alias" out.txt
+      - name: First run creates hosts.toml with the hosts of ~/.ssh/config
+        run: |
+          # an empty folder: no ./hosts.toml there, and none in ~/.config yet
+          mkdir "$RUNNER_TEMP/empty" && cd "$RUNNER_TEMP/empty"
+          test ! -e ~/.config/vps-tui/hosts.toml
+          set +e; "$GITHUB_WORKSPACE/target/debug/vps-tui" --lang en 2> out.txt; code=$?; set -e
+          cat out.txt; test "$code" = 2
+          grep -q 'host = "e2e-alias"' ~/.config/vps-tui/hosts.toml
+          # the second run finds that file and works
+          "$GITHUB_WORKSPACE/target/debug/vps-tui" --check --lang en | tee out.txt
+          grep -q "✔ e2e-alias" out.txt
+      - name: Key with a passphrase is unlocked in the terminal
+        run: |
+          cp "$RUNNER_TEMP/key" "$RUNNER_TEMP/locked"
+          ssh-keygen -p -q -N e2e-secret -f "$RUNNER_TEMP/locked"
+          sed "s|$RUNNER_TEMP/key|$RUNNER_TEMP/locked|" "$RUNNER_TEMP/hosts.toml" > locked.toml
+          # script gives vps-tui a real terminal for the passphrase prompt
+          (printf 'e2e-secret\r'; sleep 20) | env -u SSH_AUTH_SOCK \
+            timeout 60 script -qec "./target/debug/vps-tui --check --lang en -c locked.toml" out.txt
+          grep -q "✔ e2e" out.txt
+      - name: --demo opens the interface and q quits
+        run: |
+          (sleep 3; printf q; sleep 10) | timeout 60 \
+            script -qec "stty cols 120 rows 40; ./target/debug/vps-tui --demo --lang en" out.txt
+          grep -q "online" out.txt
+      - name: Containers and live logs through docker on the server
+        run: |
+          # The runner itself as the server: its user can run docker without sudo.
+          docker rm -f sshd
+          docker run -d --name e2e-app alpine sh -c 'i=0; while true; do i=$((i+1)); echo "e2e-log-line $i"; sleep 1; done'
+          sudo apt-get install -y -qq openssh-server > /dev/null
+          sudo mkdir -p /run/sshd
+          cp "$RUNNER_TEMP/key.pub" "$RUNNER_TEMP/authorized_keys"
+          sudo /usr/sbin/sshd -p 2223 -o StrictModes=no -o PasswordAuthentication=no \
+            -o AuthorizedKeysFile="$RUNNER_TEMP/authorized_keys"
+          for i in $(seq 30); do ssh-keyscan -p 2223 127.0.0.1 2>/dev/null | grep -q . && break; sleep 1; done
+          ssh-keyscan -p 2223 127.0.0.1 >> ~/.ssh/known_hosts 2>/dev/null
+          printf '[[hosts]]\nname = "runner"\nhost = "127.0.0.1"\nport = 2223\nuser = "%s"\nkey_path = "%s"\n' \
+            "$USER" "$RUNNER_TEMP/key" > runner.toml
+          ./target/debug/vps-tui --check --lang en -c runner.toml | tee out.txt
+          grep -q "1/1 containers running" out.txt
+          # Enter: servers -> containers, Enter: follow the logs of e2e-app, q: quit
+          (sleep 6; printf '\r'; sleep 1; printf '\r'; sleep 6; printf q; sleep 10) | timeout 60 \
+            script -qec "stty cols 120 rows 40; ./target/debug/vps-tui --lang en -c runner.toml" out.txt
+          grep -q "e2e-log-line" out.txt
 
   security:
     name: Security · leaked secrets and vulnerable dependencies
