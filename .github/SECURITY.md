@@ -11,6 +11,9 @@ Please **do not open a public issue**. Use GitHub's private reporting instead:
 Include what you found, how to reproduce it and the version (`vps-tui --version`).
 You should get an answer within a week.
 
+**Português:** não abra issue pública; use o link acima para denunciar em privado. Pode escrever em português.
+**Español:** no abras un issue público; usa el enlace de arriba para reportar en privado. Puedes escribir en español.
+
 ## Supported versions
 
 Only the latest release gets fixes.
