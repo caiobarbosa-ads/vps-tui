@@ -125,6 +125,16 @@ O mapa do código está no [README em inglês](../README.md#how-it-works).
 
 Issues e pull requests são bem-vindos; veja o [CONTRIBUTING.md](../.github/CONTRIBUTING.md).
 
+## Rodando os testes
+
+```sh
+cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
+cargo run -- --demo
+cargo test screenshots -- --ignored   # gera de novo as imagens em docs/
+```
+
+O CI também roda testes de ponta a ponta contra um servidor SSH de verdade, com Docker: chave do servidor desconhecida e trocada, servidor fora do ar, ssh-agent, chave com senha, containers, logs ao vivo e entradas inválidas ([`ci.yml`](../.github/workflows/ci.yml)).
+
 ## Licença
 
 [MIT](../LICENSE)

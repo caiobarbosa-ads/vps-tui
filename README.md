@@ -141,11 +141,15 @@ src/
 
 Issues and pull requests are welcome; see [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 
+## Running the tests
+
 ```sh
 cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
 cargo run -- --demo
 cargo test screenshots -- --ignored   # regenerates the images in docs/
 ```
+
+The CI also runs end-to-end tests against a real SSH server with Docker: unknown and changed server keys, a server that is down, ssh-agent, a key with a passphrase, containers, live logs and invalid input ([`ci.yml`](.github/workflows/ci.yml)).
 
 ## License
 
