@@ -28,6 +28,10 @@ jobs:
   # the collectors reading a real /proc.
   end-to-end:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        # explicit bash adds pipefail: `vps-tui | tee` keeps vps-tui's exit code
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
