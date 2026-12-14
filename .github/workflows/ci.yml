@@ -35,6 +35,11 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Unit tests (cargo test)
         run: cargo test
+      - name: README screenshots match the current screens
+        if: matrix.name == 'Linux'
+        run: |
+          cargo test screenshots -- --ignored
+          git diff --exit-code docs/
       - name: Release build
         run: cargo build --release --locked
 
