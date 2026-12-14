@@ -160,10 +160,11 @@ jobs:
         run: |
           fails() { # expected exit code, expected text, arguments...
             want=$1 text=$2; shift 2
-            set +e; ./target/debug/vps-tui --lang en "$@" > out.txt 2>&1; code=$?; set -e
+            set +e; ./target/debug/vps-tui "$@" > out.txt 2>&1; code=$?; set -e
             cat out.txt
             test "$code" = "$want" && grep -q "$text" out.txt && ! grep -q panicked out.txt
           }
+          export LANG=C.UTF-8 LC_ALL=C.UTF-8 # English messages, from the system language
           fails 1 "could not read" --check -c missing.toml
           printf '[[hosts]]\nname = "x"\nhost =\n' > bad.toml
           fails 1 "TOML parse error" --check -c bad.toml
