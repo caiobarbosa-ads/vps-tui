@@ -11,7 +11,13 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run; runs on main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # Formatting, lints, unit tests and a release build on the three systems.
   check:
     name: Rust stable · ${{ matrix.name }}
     strategy:
@@ -23,12 +29,14 @@ jobs:
           - { name: macOS, os: macos-latest }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Check out the code
+        uses: actions/checkout@v7
       - name: Install Rust stable with rustfmt and clippy
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      - name: Cache the cargo build
+        uses: Swatinem/rust-cache@v2
       - name: Formatting (cargo fmt)
         run: cargo fmt --check
       - name: Lints, warnings as errors (cargo clippy)
@@ -43,8 +51,8 @@ jobs:
       - name: Release build
         run: cargo build --release --locked
 
-  # The real binary against a real sshd: login, the known_hosts check and
-  # the collectors reading a real /proc.
+  # The real binary against a real sshd: keys and known_hosts, metrics,
+  # containers, live logs and invalid input.
   end-to-end:
     name: End-to-end · real SSH server
     runs-on: ubuntu-latest
@@ -53,10 +61,12 @@ jobs:
         # explicit bash adds pipefail: `vps-tui | tee` keeps vps-tui's exit code
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - name: Check out the code
+        uses: actions/checkout@v7
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - name: Cache the cargo build
+        uses: Swatinem/rust-cache@v2
       - name: Build vps-tui
         run: cargo build --locked
       - name: Start an SSH server in a container
@@ -208,11 +218,13 @@ jobs:
           echo "docker logs running: $(cat count.txt)"
           test "$(cat count.txt)" = 1
 
+  # Secrets in the whole git history and known vulnerabilities in the dependencies.
   security:
     name: Security · leaked secrets and vulnerable dependencies
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - name: Check out the code
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: No secrets in the git history (gitleaks)
