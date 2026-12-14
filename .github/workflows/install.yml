@@ -42,7 +42,7 @@ jobs:
       - name: Extract it and run vps-tui --version
         run: |
           f=$(ls vps-tui-*-${{ matrix.target }}.${{ matrix.ext }})
-          if [ "${{ matrix.ext }}" = zip ]; then unzip -q "$f"; else tar xzf "$f"; fi
+          if [ "${{ matrix.ext }}" = zip ]; then 7z x -y "$f" > /dev/null; else tar xzf "$f"; fi
           version=$(echo "$f" | sed -E 's/^vps-tui-v([0-9.]+)-.*/\1/')
           ./vps-tui --version | tee out.txt
           grep -qx "vps-tui $version" out.txt
