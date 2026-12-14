@@ -8,6 +8,7 @@ use std::time::Duration;
 use russh::client::{self, Handle};
 use russh::keys::{self, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use russh::ChannelMsg;
+use tokio::io::AsyncReadExt;
 
 use super::auth::{self, Credential};
 use crate::config::HostConfig;
@@ -228,14 +229,19 @@ impl SshClient {
         F: FnMut(String) -> Fut,
         Fut: Future<Output = bool>,
     {
-        let mut channel = self.handle.channel_open_session().await?;
+        let channel = self.handle.channel_open_session().await?;
         channel.exec(true, cmd).await?;
+        // A plain Channel stays open when dropped; the stream closes it. When the
+        // user closes or switches the logs, `docker logs -f` ends on the server.
+        let mut stream = channel.into_stream();
         let mut buf: Vec<u8> = Vec::new();
-        while let Some(msg) = channel.wait().await {
-            let ChannelMsg::Data { data } = msg else {
-                continue;
-            };
-            buf.extend_from_slice(&data);
+        let mut chunk = [0u8; 8192];
+        loop {
+            let n = stream.read(&mut chunk).await.map_err(russh::Error::from)?;
+            if n == 0 {
+                break;
+            }
+            buf.extend_from_slice(&chunk[..n]);
             while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
                 let line: Vec<u8> = buf.drain(..=pos).collect();
                 if !on_line(to_line(&line)).await {
