@@ -2,6 +2,8 @@ name: Release
 
 # Push a tag like v0.1.0: builds the binaries and attaches them, with
 # checksums, to a GitHub release for that tag.
+# Warning: pushing the same tag again deletes that release and creates a new,
+# empty one before the binaries are rebuilt. Never move a published tag.
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
@@ -11,32 +13,37 @@ permissions:
 
 jobs:
   create-release:
+    name: Create the GitHub release
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: taiki-e/create-gh-release-action@v1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
   binaries:
+    name: Binary · ${{ matrix.name }}
     needs: create-release
     strategy:
       matrix:
         include:
-          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest }
-          - { target: aarch64-unknown-linux-musl, os: ubuntu-latest }
-          - { target: x86_64-apple-darwin, os: macos-latest }
-          - { target: aarch64-apple-darwin, os: macos-latest }
-          - { target: x86_64-pc-windows-msvc, os: windows-latest }
+          - { name: Linux x86_64, target: x86_64-unknown-linux-musl, os: ubuntu-latest }
+          - { name: Linux ARM64, target: aarch64-unknown-linux-musl, os: ubuntu-latest }
+          - { name: macOS Intel, target: x86_64-apple-darwin, os: macos-latest }
+          - { name: macOS Apple Silicon, target: aarch64-apple-darwin, os: macos-latest }
+          - { name: Windows x86_64, target: x86_64-pc-windows-msvc, os: windows-latest }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: taiki-e/setup-cross-toolchain-action@v1
+      - uses: actions/checkout@v7
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+      - name: Install the cross-compiling toolchain
+        uses: taiki-e/setup-cross-toolchain-action@v1
         with:
           target: ${{ matrix.target }}
         if: startsWith(matrix.os, 'ubuntu')
-      - uses: taiki-e/upload-rust-binary-action@v1
+      - name: Build, package and upload with sha256 checksum
+        uses: taiki-e/upload-rust-binary-action@v1
         with:
           bin: vps-tui
           target: ${{ matrix.target }}

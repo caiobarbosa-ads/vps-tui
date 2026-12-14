@@ -1,43 +1,60 @@
 name: CI
 
+# Branch pushes only: a release tag does not run CI a second time on a commit
+# main already tested.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   check:
+    name: Rust stable · ${{ matrix.name }}
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - { name: Linux, os: ubuntu-latest }
+          - { name: Windows, os: windows-latest }
+          - { name: macOS, os: macos-latest }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v7
+      - name: Install Rust stable with rustfmt and clippy
+        uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
+      - name: Formatting (cargo fmt)
+        run: cargo fmt --check
+      - name: Lints, warnings as errors (cargo clippy)
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Unit tests (cargo test)
+        run: cargo test
+      - name: Release build
+        run: cargo build --release --locked
 
   # The real binary against a real sshd: login, the known_hosts check and
   # the collectors reading a real /proc.
   end-to-end:
+    name: End-to-end · real SSH server
     runs-on: ubuntu-latest
     defaults:
       run:
         # explicit bash adds pipefail: `vps-tui | tee` keeps vps-tui's exit code
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v7
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build
-      - name: Start sshd in a container
+      - name: Build vps-tui
+        run: cargo build --locked
+      - name: Start an SSH server in a container
         run: |
           ssh-keygen -t ed25519 -N '' -f "$RUNNER_TEMP/key" -q
           docker run -d --name sshd -p 2222:2222 \
@@ -71,13 +88,17 @@ jobs:
           grep -q "KEY CHANGED" out.txt
 
   security:
+    name: Security · leaked secrets and vulnerable dependencies
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
+      - name: No secrets in the git history (gitleaks)
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - uses: taiki-e/install-action@cargo-audit
-      - run: cargo audit
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@cargo-audit
+      - name: No known vulnerabilities in dependencies (cargo audit)
+        run: cargo audit
