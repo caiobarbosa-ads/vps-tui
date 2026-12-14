@@ -30,10 +30,11 @@ pub fn draw(f: &mut Frame, area: Rect, s: &AppState) {
     let mut title = vec![Span::raw(format!(" Logs · {} @ {host} ", view.container))];
     title.push(if view.paused {
         let unseen = view.unseen;
+        let s = if unseen == 1 { "" } else { "s" };
         t!(
             format!(" PAUSED · {unseen} new "),
-            format!(" PAUSADO · {unseen} novas "),
-            format!(" PAUSADO · {unseen} nuevas "),
+            format!(" PAUSADO · {unseen} nova{s} "),
+            format!(" PAUSADO · {unseen} nueva{s} "),
         )
         .black()
         .on_yellow()

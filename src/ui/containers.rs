@@ -28,8 +28,8 @@ pub fn draw(f: &mut Frame, area: Rect, s: &AppState) {
     let empty = match (&host.status, &host.containers) {
         (HostStatus::Failed { .. }, _) => Some(t!(
             "This server needs attention: see the reason in the servers panel.",
-            "Servidor precisa de atenção: veja o motivo no painel de servidores.",
-            "El servidor necesita atención: mira el motivo en el panel de servidores.",
+            "Este servidor precisa de atenção: veja o motivo no painel de servidores.",
+            "Este servidor necesita atención: mira el motivo en el panel de servidores.",
         )),
         (HostStatus::Reconnecting { .. }, _) => Some(t!(
             "Server offline. Containers show up when it is back.",

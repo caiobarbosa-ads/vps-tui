@@ -78,8 +78,8 @@ impl fmt::Display for SshError {
             ),
             Self::HostCertificate => t!(
                 "the server uses an SSH certificate, not supported yet",
-                "o servidor usa certificado SSH, ainda não suportado",
-                "el servidor usa certificado SSH, aún no soportado",
+                "o servidor usa certificado SSH, que o vps-tui ainda não aceita",
+                "el servidor usa un certificado SSH, que vps-tui todavía no acepta",
             )
             .to_string(),
             Self::AuthRejected => t!(
