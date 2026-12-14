@@ -109,11 +109,27 @@ $ vps-tui --check
 
 ## Como funciona
 
+```
+src/
+├── main.rs            linha de comando e o loop da interface (teclas, eventos, relógio)
+├── config.rs          acha, lê e resolve o hosts.toml
+├── ssh_config.rs      lê o ~/.ssh/config (Host, HostName, User, Port, IdentityFile)
+├── i18n.rs            escolha do idioma e a macro t!(en, pt, es)
+├── events.rs          AppEvent (servidor → interface) e HostCommand (interface → servidor)
+├── state.rs           AppState e as teclas; sem I/O, todo testado
+├── check.rs           --check
+├── demo.rs            --demo
+├── ssh/
+│   ├── mod.rs         uma task por servidor: coleta, acompanha logs, reconecta
+│   ├── auth.rs        chaves, senhas e ssh-agent
+│   ├── client.rs      conexão russh, known_hosts, exec e fluxos de linhas
+│   └── collectors.rs  o comando de coleta e o parser dele
+└── ui/                um arquivo por painel, mais a janela de ajuda
+```
+
 - **A interface nunca espera a rede.** Cada servidor roda numa task `tokio` própria e manda `AppEvent`s por um canal; o loop da interface só desenha, lê teclas e aplica eventos. Um bug na task de um servidor aparece como erro na linha daquele servidor, não como queda do programa.
 - **Uma ida ao servidor por leitura.** A cada 2 segundos, um único comando junta `/proc/loadavg`, `/proc/stat`, `/proc/meminfo`, `df`, `/proc/uptime` e `docker ps`. O uso de CPU é a diferença entre duas leituras do `/proc/stat`.
 - **Sessão morta é detectada.** Keepalive SSH a cada 15 s e limite de 15 s por comando: um servidor que some sem fechar a conexão entra em reconexão.
-
-O mapa do código está no [README em inglês](../README.md#how-it-works).
 
 ## Limitações
 
