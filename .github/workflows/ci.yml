@@ -176,6 +176,16 @@ jobs:
           (sleep 6; printf '\r'; sleep 1; printf '\r'; sleep 6; printf q; sleep 10) | timeout 60 \
             script -qec "stty cols 120 rows 40; ./target/debug/vps-tui --lang en -c runner.toml" out.txt
           grep -q "e2e-log-line" out.txt
+      - name: Closing the logs stops docker logs on the server
+        run: |
+          # Open and close (Esc) the logs three times, open them again, then
+          # count the docker logs processes on the server: only one may be left.
+          (sleep 6; printf '\r'; sleep 1
+           for i in 1 2 3; do printf '\r'; sleep 2; printf '\033'; sleep 2; done
+           printf '\r'; sleep 4; pgrep -fc '^docker logs -f' > count.txt; printf q; sleep 5) |
+            timeout 90 script -qec "stty cols 120 rows 40; ./target/debug/vps-tui --lang en -c runner.toml" out.txt
+          echo "docker logs running: $(cat count.txt)"
+          test "$(cat count.txt)" = 1
 
   security:
     name: Security · leaked secrets and vulnerable dependencies
