@@ -1,0 +1,20 @@
+# vps-tui configuration. Copy this file to ~/.config/vps-tui/hosts.toml
+# (or ./hosts.toml) and change the values. Never commit your real hosts.toml.
+#
+# Before the first run, connect once with `ssh user@host` to check and save
+# the server key in ~/.ssh/known_hosts: vps-tui refuses unknown servers.
+
+# Interface language: "en", "pt" or "es". Default: the system language.
+# language = "en"
+
+[[hosts]]
+name = "vps-primary"            # name shown in the interface
+host = "203.0.113.10"            # IP, DNS name or a Host alias from ~/.ssh/config
+port = 22                       # optional, default 22 (or Port from ~/.ssh/config)
+user = "ubuntu"                 # optional if ~/.ssh/config has a User for this host
+key_path = "~/.ssh/id_ed25519"  # optional: without it, uses ssh-agent and ~/.ssh/id_*
+
+[[hosts]]
+name = "vps-worker"
+host = "203.0.113.11"
+user = "ubuntu"

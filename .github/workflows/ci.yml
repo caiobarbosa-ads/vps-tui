@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
+  # The real binary against a real sshd: login, the known_hosts check and
+  # the collectors reading a real /proc.
+  end-to-end:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build
+      - name: Start sshd in a container
+        run: |
+          ssh-keygen -t ed25519 -N '' -f "$RUNNER_TEMP/key" -q
+          docker run -d --name sshd -p 2222:2222 \
+            -e PUBLIC_KEY="$(cat "$RUNNER_TEMP/key.pub")" -e USER_NAME=tester \
+            lscr.io/linuxserver/openssh-server:latest
+          for i in $(seq 30); do ssh-keyscan -p 2222 127.0.0.1 2>/dev/null | grep -q . && break; sleep 1; done
+          cat > "$RUNNER_TEMP/hosts.toml" <<TOML
+          [[hosts]]
+          name = "e2e"
+          host = "127.0.0.1"
+          port = 2222
+          user = "tester"
+          key_path = "$RUNNER_TEMP/key"
+          TOML
+      - name: Unknown server key is refused
+        run: |
+          mkdir -p ~/.ssh && : > ~/.ssh/known_hosts
+          if ./target/debug/vps-tui --check --lang en -c "$RUNNER_TEMP/hosts.toml" | tee out.txt; then exit 1; fi
+          grep -q "known_hosts" out.txt
+      - name: Known server connects and reads metrics
+        run: |
+          ssh-keyscan -p 2222 127.0.0.1 > ~/.ssh/known_hosts 2>/dev/null
+          ./target/debug/vps-tui --check --lang en -c "$RUNNER_TEMP/hosts.toml" | tee out.txt
+          grep -qE "✔ e2e +CPU [0-9]+%" out.txt
+      - name: Changed server key is refused
+        run: |
+          # Same address, valid key of another machine: what a MITM looks like.
+          ssh-keygen -t ed25519 -N '' -f "$RUNNER_TEMP/other" -q
+          echo "[127.0.0.1]:2222 $(cut -d' ' -f1,2 "$RUNNER_TEMP/other.pub")" > ~/.ssh/known_hosts
+          if ./target/debug/vps-tui --check --lang en -c "$RUNNER_TEMP/hosts.toml" | tee out.txt; then exit 1; fi
+          grep -q "KEY CHANGED" out.txt
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: taiki-e/install-action@cargo-audit
+      - run: cargo audit

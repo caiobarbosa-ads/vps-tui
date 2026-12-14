@@ -1,0 +1,41 @@
+[package]
+name = "vps-tui"
+version = "0.1.0"
+edition = "2021"
+description = "Terminal dashboard for Linux servers, Docker containers and live logs over SSH, with nothing installed on the servers"
+license = "MIT"
+repository = "https://github.com/caiobarbosa-ads/vps-tui"
+readme = "README.md"
+keywords = ["tui", "ssh", "docker", "monitoring", "server"]
+categories = ["command-line-utilities"]
+# Allowlist: only these go to crates.io, never a local hosts.toml or keys.
+include = ["/src", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE", "/hosts.example.toml"]
+
+[dependencies]
+ansi-to-tui = "9"
+anyhow = "1"
+clap = { version = "4.6.10", features = ["derive"] }
+crossterm = { version = "0.29", features = ["event-stream"] }
+dirs = "6"
+futures = "0.3"
+ratatui = "0.30"
+rpassword = "7.5.5"
+# russh-keys was merged into russh (module russh::keys) from 0.50 on
+# ring instead of the default aws-lc: aws-lc needs NASM to build on Windows
+russh = { version = "0.66", default-features = false, features = [
+    "ring",
+    "flate2",
+    "cipher-aes-ctr",
+    "cipher-aes-gcm",
+    "kex-dh",
+    "kex-ecdh",
+    "kex-mlkem",
+    "key-ecdsa",
+    "key-rsa",
+    "key-encryption",
+    "hash-sha1",
+] }
+serde = { version = "1", features = ["derive"] }
+sys-locale = "0.3.2"
+tokio = { version = "1", features = ["full"] }
+toml = "0.9"
