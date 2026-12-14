@@ -253,4 +253,19 @@ mod tests {
         assert_eq!(backoff(3), Duration::from_secs(8));
         assert_eq!(backoff(50), MAX_BACKOFF);
     }
+
+    #[test]
+    fn only_errors_retrying_cant_fix_wait_for_the_user() {
+        let unknown = SshError::UnknownHostKey {
+            host: "h".into(),
+            port: 22,
+        };
+        assert!(unknown.is_permanent());
+        assert!(SshError::HostKeyChanged { line: 1 }.is_permanent());
+        assert!(SshError::AuthRejected.is_permanent());
+        // A broken ~/.ssh/known_hosts doesn't fix itself: retrying would only
+        // keep opening connections to the server.
+        assert!(SshError::Keys(russh::keys::Error::CouldNotReadKey).is_permanent());
+        assert!(!SshError::Timeout.is_permanent());
+    }
 }

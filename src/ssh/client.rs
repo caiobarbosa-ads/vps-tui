@@ -121,6 +121,7 @@ impl SshError {
                 | Self::HostCertificate
                 | Self::AuthRejected
                 | Self::Key(_)
+                | Self::Keys(_)
         )
     }
 }
